@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart, BarChart3, Users, Package, ArrowRight, Lock } from "lucide-react";
+import { ShoppingCart, BarChart3, Users, Package, ShoppingBag, ArrowRight, Lock } from "lucide-react";
 
 const ICON_MAP = {
   "cash-register": ShoppingCart,
   "bar-chart": BarChart3,
   "users": Users,
   "package": Package,
+  "shopping-bag": ShoppingBag,
 };
 
 type AppCardProps = {
