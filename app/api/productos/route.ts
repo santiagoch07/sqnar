@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { pesosToCentavos } from "@/lib/format";
 import { getEmpresaIdFromSession } from "@/lib/auth-server";
+import { calcularCVUBatch } from "@/lib/cvu";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -21,10 +22,22 @@ export async function GET() {
 
   if (dbError) return NextResponse.json({ error: dbError.message }, { status: 500 });
 
-  const productos = (data ?? []).map(({ categoria, ...p }) => ({
-    ...p,
-    categoria_nombre: (categoria as CategoriaEmbed)?.nombre ?? null,
-  }));
+  const rows = data ?? [];
+  const productoIds = rows.map((p) => p.id);
+
+  // Compute CVU batch for all products
+  const cvuMap = await calcularCVUBatch(productoIds, empresaId);
+
+  const productos = rows.map(({ categoria, ...p }) => {
+    const cvu = cvuMap.get(p.id);
+    return {
+      ...p,
+      categoria_nombre: (categoria as CategoriaEmbed)?.nombre ?? null,
+      tiene_receta: cvu?.tiene_receta ?? false,
+      costo_calculado: cvu?.cvu ?? null,
+      cvu_completo: cvu?.completo ?? false,
+    };
+  });
 
   return NextResponse.json(productos);
 }
@@ -61,7 +74,13 @@ export async function POST(request: Request) {
 
   const { categoria, ...rest } = data as typeof data & { categoria: CategoriaEmbed };
   return NextResponse.json(
-    { ...rest, categoria_nombre: categoria?.nombre ?? null },
+    {
+      ...rest,
+      categoria_nombre: categoria?.nombre ?? null,
+      tiene_receta: false,
+      costo_calculado: null,
+      cvu_completo: false,
+    },
     { status: 201 }
   );
 }
