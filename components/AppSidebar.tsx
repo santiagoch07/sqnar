@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ShoppingCart, BarChart3, Users, Package,
+  ShoppingCart, BarChart3, Users, Package, Boxes,
   PanelLeftClose, MoreHorizontal,
 } from "lucide-react";
 import type { AppSlug } from "@/lib/empresa-apps";
@@ -49,6 +49,14 @@ const APP_ITEMS = [
     color: "#3B82F6",
     roles: ["dueno"] as const,
   },
+  {
+    id: "inventario" as AppSlug,
+    label: "Inventario",
+    href: "/inventario",
+    Icon: Boxes,
+    color: "#14B8A6",
+    roles: ["dueno"] as const,
+  },
 ];
 
 export default function AppSidebar({ rol, userInitials, userName, appsActivas }: AppSidebarProps) {
@@ -58,10 +66,11 @@ export default function AppSidebar({ rol, userInitials, userName, appsActivas }:
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   const currentApp =
-    pathname.startsWith("/pos")       ? "pos"      :
-    pathname.startsWith("/finanzas")  ? "finanzas" :
-    pathname.startsWith("/equipo")    ? "equipo"   :
-    pathname.startsWith("/productos") ? "productos":
+    pathname.startsWith("/pos")        ? "pos"       :
+    pathname.startsWith("/finanzas")   ? "finanzas"  :
+    pathname.startsWith("/equipo")     ? "equipo"    :
+    pathname.startsWith("/productos")  ? "productos" :
+    pathname.startsWith("/inventario") ? "inventario":
     null;
 
   useEffect(() => {

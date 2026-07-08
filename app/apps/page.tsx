@@ -97,6 +97,16 @@ export default async function AppsPage() {
             activa={appsActivas.includes("productos")}
           />
         )}
+        {esDueno && (
+          <AppCard
+            href="/inventario"
+            icon="boxes"
+            iconColor="#14B8A6"
+            title="Inventario"
+            description="Insumos y recetas"
+            activa={appsActivas.includes("inventario")}
+          />
+        )}
       </div>
 
       {/* Sección 6 — Separador + Header "ACCESO RÁPIDO" */}

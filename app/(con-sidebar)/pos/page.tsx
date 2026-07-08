@@ -2,12 +2,14 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { Minus, Plus, Trash2, Banknote, CreditCard, CheckCircle2 } from "lucide-react";
+import { Minus, Plus, Trash2, Banknote, CreditCard, CheckCircle2, AlertTriangle } from "lucide-react";
 import { formatMXN, formatHora, pesosToCentavos } from "@/lib/format";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import Spinner from "@/components/ui/Spinner";
+
+type EstadoProducto = "disponible" | "warning" | "desactivado";
 
 type Producto = {
   id: string;
@@ -16,6 +18,7 @@ type Producto = {
   categoria_id: string | null;
   categoria_nombre: string | null;
   disponible: boolean;
+  estado: EstadoProducto;
 };
 
 type TicketItem = {
@@ -23,6 +26,7 @@ type TicketItem = {
   nombre: string;
   precio_unitario: number;
   cantidad: number;
+  estado: EstadoProducto;
 };
 
 type Turno = { id: string; fecha_apertura: string; efectivo_inicial: number; estado: string };
@@ -98,7 +102,7 @@ export default function PosPage() {
     setTicket((prev) => {
       const ex = prev.find((i) => i.producto_id === p.id);
       if (ex) return prev.map((i) => i.producto_id === p.id ? { ...i, cantidad: i.cantidad + 1 } : i);
-      return [...prev, { producto_id: p.id, nombre: p.nombre, precio_unitario: p.precio, cantidad: 1 }];
+      return [...prev, { producto_id: p.id, nombre: p.nombre, precio_unitario: p.precio, cantidad: 1, estado: p.estado }];
     });
   }
 
@@ -219,7 +223,15 @@ export default function PosPage() {
                         ×{qty}
                       </span>
                     )}
-                    <span className="font-medium text-text text-sm leading-snug pr-6">{p.nombre}</span>
+                    <span className="font-medium text-text text-sm leading-snug pr-6 flex items-center gap-1.5">
+                      {p.estado === "warning" && (
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-orange-400 shrink-0"
+                          title="Stock bajo"
+                        />
+                      )}
+                      {p.nombre}
+                    </span>
                     <span className="font-semibold text-text-strong text-base mt-2">{formatMXN(p.precio)}</span>
                   </button>
                 );
@@ -252,6 +264,12 @@ export default function PosPage() {
                 <div key={item.producto_id} className="flex items-center gap-3 py-3">
                   <div className="flex-1 min-w-0">
                     <p className="text-base font-medium text-text truncate">{item.nombre}</p>
+                    {item.estado === "warning" && (
+                      <p className="flex items-center gap-1 text-xs text-orange-400 mt-0.5">
+                        <AlertTriangle size={10} className="shrink-0" />
+                        Stock bajo
+                      </p>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <button
