@@ -176,9 +176,25 @@ export default function ProductosRentabilidadPage() {
                       >
                         {/* Producto */}
                         <td className="px-4 py-3">
-                          <div className="flex items-center gap-1.5">
+                          <div className="flex items-center gap-1.5 flex-wrap">
                             <span className="text-text">{p.nombre}</span>
-                            {p.costo_no_capturado && (
+                            {p.tiene_receta && p.cvu_completo && (
+                              <span
+                                title="Costo calculado automáticamente desde receta y compras"
+                                className="text-xs px-1.5 py-0.5 rounded-full bg-[#F97316]/20 text-[#F97316] font-semibold leading-none shrink-0"
+                              >
+                                auto
+                              </span>
+                            )}
+                            {p.tiene_receta && !p.cvu_completo && (
+                              <span
+                                title="Receta incompleta — uno o más insumos no tienen compras registradas"
+                                className="text-xs px-1.5 py-0.5 rounded-full bg-surface-2 text-amber-500 font-semibold leading-none shrink-0"
+                              >
+                                incompleto
+                              </span>
+                            )}
+                            {p.costo_no_capturado && !p.tiene_receta && (
                               <span
                                 title="Costo no capturado — captúralo en /productos para ver tu margen real"
                                 className="shrink-0"
@@ -201,7 +217,7 @@ export default function ProductosRentabilidadPage() {
                         </td>
                         {/* Costo */}
                         <td className="px-4 py-3 text-right tabular-nums">
-                          {p.costo_no_capturado ? (
+                          {p.costo_no_capturado && !p.tiene_receta ? (
                             <span className="text-muted">—</span>
                           ) : (
                             <span className="text-muted">{formatMXN(p.costo)}</span>
@@ -209,7 +225,7 @@ export default function ProductosRentabilidadPage() {
                         </td>
                         {/* Margen % */}
                         <td className="px-4 py-3 text-right tabular-nums">
-                          {p.costo_no_capturado ? (
+                          {p.costo_no_capturado && !p.tiene_receta ? (
                             <span className="text-muted">—</span>
                           ) : (
                             <span

@@ -104,6 +104,8 @@ export type ProductoRanking = {
   ganancia_total: number;            // unidades * margen_unitario, centavos
   participacion_ganancia: number;    // % sobre total_ganancia de todos los productos
   costo_no_capturado?: boolean;      // true si costo era null o 0
+  tiene_receta?: boolean;
+  cvu_completo?: boolean;
 };
 
 export type Gasto = {

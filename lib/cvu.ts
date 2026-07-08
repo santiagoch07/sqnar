@@ -1,5 +1,21 @@
 import { getSupabase } from "./supabase";
 
+/**
+ * Returns the effective cost for a product: CVU from recipe if available,
+ * otherwise the manually entered cost. Also returns recipe metadata.
+ */
+export function getCostoEfectivo(
+  productoId: string,
+  costoManual: number,
+  cvuMap: Map<string, CVUResult>
+): { costo: number; tiene_receta: boolean; cvu_completo: boolean } {
+  const cvu = cvuMap.get(productoId);
+  if (cvu?.tiene_receta && cvu.cvu !== null) {
+    return { costo: cvu.cvu, tiene_receta: true, cvu_completo: cvu.completo };
+  }
+  return { costo: costoManual, tiene_receta: cvu?.tiene_receta ?? false, cvu_completo: false };
+}
+
 export type CVUResult = {
   tiene_receta: boolean;
   cvu: number | null;
