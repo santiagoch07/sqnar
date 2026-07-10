@@ -1,12 +1,11 @@
 import Link from "next/link";
-import { ShoppingCart, BarChart3, Users, Package, ShoppingBag } from "lucide-react";
+import { ShoppingCart, BarChart3, Users, Package } from "lucide-react";
 
 const APP_CONFIG: Record<string, { name: string; Icon: typeof ShoppingCart; color: string }> = {
   pos:       { name: "POS",              Icon: ShoppingCart, color: "#22C55E" },
   finanzas:  { name: "Salud Financiera", Icon: BarChart3,    color: "#A855F7" },
   equipo:    { name: "Equipo",           Icon: Users,        color: "#EF4444" },
   productos: { name: "Productos",        Icon: Package,      color: "#3B82F6" },
-  compras:   { name: "Compras",          Icon: ShoppingBag,  color: "#F97316" },
 };
 
 export default function UpgradePage({ params }: { params: { app: string } }) {

@@ -52,7 +52,7 @@ export async function middleware(request: NextRequest) {
   }
 
   // Cajero intentando acceder a rutas exclusivas de dueño → redirigir a /pos
-  const RESTRICTED_TO_DUENO = ["/productos", "/finanzas", "/equipo", "/compras"];
+  const RESTRICTED_TO_DUENO = ["/productos", "/finanzas", "/equipo"];
   if (user && !isPublicPath && !isPublicApi) {
     const isRestricted = RESTRICTED_TO_DUENO.some((p) => pathname.startsWith(p));
     if (isRestricted) {

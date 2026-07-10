@@ -1,7 +1,7 @@
 import { getSupabaseServer } from "./supabase-server";
 import { getEmpresaIdFromSession } from "./auth-server";
 
-export type AppSlug = "pos" | "finanzas" | "equipo" | "productos" | "compras";
+export type AppSlug = "pos" | "finanzas" | "equipo" | "productos";
 
 export async function getAppsActivasEmpresa(): Promise<AppSlug[]> {
   const result = await getEmpresaIdFromSession();

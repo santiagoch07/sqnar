@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  ShoppingCart, BarChart3, Users, Package, ShoppingBag,
+  ShoppingCart, BarChart3, Users, Package,
   PanelLeftClose, MoreHorizontal,
 } from "lucide-react";
 import type { AppSlug } from "@/lib/empresa-apps";
@@ -47,14 +47,6 @@ const APP_ITEMS = [
     href: "/productos",
     Icon: Package,
     color: "#3B82F6",
-    roles: ["dueno"] as const,
-  },
-  {
-    id: "compras" as AppSlug,
-    label: "Compras",
-    href: "/compras",
-    Icon: ShoppingBag,
-    color: "#F97316",
     roles: ["dueno"] as const,
   },
 ];
