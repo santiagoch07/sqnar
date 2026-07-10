@@ -1,33 +1,90 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
-import { Pencil, Trash2, PackageX } from "lucide-react";
+import Link from "next/link";
+import { Pencil, Trash2, PackageX, Plus, X, AlertTriangle } from "lucide-react";
 import { formatMXN } from "@/lib/format";
+import { calcularCostoReceta } from "@/lib/inventario";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
 import Modal from "@/components/ui/Modal";
 import Input from "@/components/ui/Input";
 import Select from "@/components/ui/Select";
 import Spinner from "@/components/ui/Spinner";
+import type { ProductoInsumo, InsumoProveedor, Insumo } from "@/lib/types";
 
 type Categoria = { id: string; nombre: string };
+
+type InsumoOption = Insumo & {
+  proveedor_principal: { id: string | null; nombre: string | null; precio_actual_centavos: number } | null;
+  total_proveedores: number;
+};
+
+type EstadoProducto = "disponible" | "warning" | "desactivado";
+
+type RecetaLinea = {
+  insumo_id: string;
+  nombre: string | null;
+  unidad_medida: string | null;
+  cantidad_requerida: number;
+};
+
 type Producto = {
   id: string; nombre: string; precio: number; costo: number;
   categoria_id: string | null; categoria_nombre: string | null; disponible: boolean;
+  estado: EstadoProducto;
+  receta: RecetaLinea[];
 };
 
-const EMPTY = { nombre: "", precio_pesos: "", costo_pesos: "0", categoria_id: "" as string, nueva_categoria: "", disponible: true };
+type RecetaFormRow = { insumo_id: string; cantidad_requerida: string };
+
+const ESTADO_CONFIG: Record<EstadoProducto, { label: string; variant: "success" | "warning" | "default" }> = {
+  disponible:  { label: "Disponible",        variant: "success" },
+  warning:     { label: "⚠️ Insumos bajos",  variant: "warning" },
+  desactivado: { label: "Desactivado",       variant: "default" },
+};
+
+const EMPTY = {
+  nombre: "", precio_pesos: "", categoria_id: "" as string, nueva_categoria: "", disponible: true,
+  receta: [{ insumo_id: "", cantidad_requerida: "" }] as RecetaFormRow[],
+};
 
 function calcMargen(precio: number, costo: number): string {
   if (precio === 0) return "—";
   return ((precio - costo) / precio * 100).toFixed(1) + "%";
 }
 
+function construirRecetaParaCalculo(rows: RecetaFormRow[]): ProductoInsumo[] {
+  return rows
+    .filter((r) => r.insumo_id && parseFloat(r.cantidad_requerida) > 0)
+    .map((r) => ({
+      id: "",
+      producto_id: "",
+      insumo_id: r.insumo_id,
+      cantidad_requerida: parseFloat(r.cantidad_requerida),
+      created_at: "",
+    }));
+}
+
+function construirInsumoProveedoresSinteticos(insumos: InsumoOption[]): InsumoProveedor[] {
+  return insumos
+    .filter((i) => i.proveedor_principal)
+    .map((i) => ({
+      id: i.proveedor_principal!.id ?? "",
+      insumo_id: i.id,
+      proveedor_id: i.proveedor_principal!.id ?? "",
+      es_principal: true,
+      precio_actual_centavos: i.proveedor_principal!.precio_actual_centavos,
+      created_at: "",
+    }));
+}
+
 export default function AdminProductosPage() {
   const router = useRouter();
   const [productos, setProductos]   = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [insumosDisponibles, setInsumosDisponibles] = useState<InsumoOption[]>([]);
   const [filtro, setFiltro]         = useState("Todos");
   const [modalOpen, setModalOpen]   = useState(false);
   const [editando, setEditando]     = useState<Producto | null>(null);
@@ -37,36 +94,86 @@ export default function AdminProductosPage() {
   const [loading, setLoading]       = useState(true);
 
   const fetchData = useCallback(async () => {
-    const [pr, cr] = await Promise.all([
+    const [pr, cr, ir] = await Promise.all([
       fetch("/api/productos", { cache: "no-store" }),
       fetch("/api/categorias", { cache: "no-store" }),
+      fetch("/api/insumos", { cache: "no-store" }),
     ]);
     setProductos(await pr.json());
     setCategorias(await cr.json());
+    setInsumosDisponibles(await ir.json());
     setLoading(false);
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
 
+  const insumoProveedoresSint = useMemo(
+    () => construirInsumoProveedoresSinteticos(insumosDisponibles),
+    [insumosDisponibles]
+  );
+  const recetaParaCalculo = useMemo(() => construirRecetaParaCalculo(form.receta), [form.receta]);
+  const { costoCentavos, insumosSinPrecio } = useMemo(
+    () => calcularCostoReceta(recetaParaCalculo, insumosDisponibles, insumoProveedoresSint),
+    [recetaParaCalculo, insumosDisponibles, insumoProveedoresSint]
+  );
+
   function abrirNuevo() {
-    setEditando(null); setForm({ ...EMPTY }); setError(""); setModalOpen(true);
+    setEditando(null); setForm({ ...EMPTY, receta: [{ insumo_id: "", cantidad_requerida: "" }] }); setError(""); setModalOpen(true);
   }
   function abrirEditar(p: Producto) {
     setEditando(p);
-    setForm({ nombre: p.nombre, precio_pesos: String(p.precio / 100), costo_pesos: String(p.costo / 100), categoria_id: p.categoria_id ?? "", nueva_categoria: "", disponible: p.disponible });
+    setForm({
+      nombre: p.nombre,
+      precio_pesos: String(p.precio / 100),
+      categoria_id: p.categoria_id ?? "",
+      nueva_categoria: "",
+      disponible: p.disponible,
+      receta: p.receta.length > 0
+        ? p.receta.map((r) => ({ insumo_id: r.insumo_id, cantidad_requerida: String(r.cantidad_requerida) }))
+        : [{ insumo_id: "", cantidad_requerida: "" }],
+    });
     setError(""); setModalOpen(true);
+  }
+
+  function actualizarFilaReceta(index: number, cambios: Partial<RecetaFormRow>) {
+    setForm((f) => ({
+      ...f,
+      receta: f.receta.map((r, i) => (i === index ? { ...r, ...cambios } : r)),
+    }));
+  }
+  function agregarFilaReceta() {
+    setForm((f) => ({ ...f, receta: [...f.receta, { insumo_id: "", cantidad_requerida: "" }] }));
+  }
+  function quitarFilaReceta(index: number) {
+    setForm((f) => ({ ...f, receta: f.receta.filter((_, i) => i !== index) }));
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault(); setSaving(true); setError("");
     try {
+      const recetaValida = form.receta.filter(
+        (r) => r.insumo_id && parseFloat(r.cantidad_requerida) > 0
+      );
+      if (recetaValida.length === 0) {
+        throw new Error("Agrega al menos un insumo a la receta, con cantidad válida");
+      }
+
       let categoriaId: string | null = form.categoria_id || null;
       if (form.categoria_id === "nueva" && form.nueva_categoria.trim()) {
         const r = await fetch("/api/categorias", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ nombre: form.nueva_categoria.trim() }) });
         if (!r.ok) throw new Error((await r.json()).error ?? "Error al crear categoría");
         categoriaId = (await r.json()).id;
       }
-      const payload = { nombre: form.nombre, precio_pesos: parseFloat(form.precio_pesos as string), costo_pesos: parseFloat(form.costo_pesos) || 0, categoria_id: categoriaId, disponible: form.disponible };
+      const payload = {
+        nombre: form.nombre,
+        precio_pesos: parseFloat(form.precio_pesos as string),
+        categoria_id: categoriaId,
+        disponible: form.disponible,
+        receta: recetaValida.map((r) => ({
+          insumo_id: r.insumo_id,
+          cantidad_requerida: parseFloat(r.cantidad_requerida),
+        })),
+      };
       const res = await fetch(editando ? `/api/productos/${editando.id}` : "/api/productos", {
         method: editando ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
@@ -96,6 +203,8 @@ export default function AdminProductosPage() {
 
   const categoriasFiltro = ["Todos", ...Array.from(new Set(productos.map((p) => p.categoria_nombre ?? "Sin categoría")))];
   const productosFiltrados = filtro === "Todos" ? productos : productos.filter((p) => (p.categoria_nombre ?? "Sin categoría") === filtro);
+
+  const precioPreviewCentavos = parseFloat(form.precio_pesos) > 0 ? Math.round(parseFloat(form.precio_pesos) * 100) : 0;
 
   return (
     <div className="h-full overflow-y-auto bg-bg">
@@ -163,17 +272,16 @@ export default function AdminProductosPage() {
                     <td className="px-4 py-3 text-right text-base font-semibold text-text-strong">
                       {formatMXN(p.precio)}
                     </td>
-                    <td className="px-4 py-3 text-right text-sm text-muted">
-                      {p.costo > 0 ? formatMXN(p.costo) : <span className="text-surface-2">—</span>}
+                    <td className="px-4 py-3 text-right">
+                      <p className="text-sm text-muted">{formatMXN(p.costo)}</p>
+                      <p className="text-[10px] text-muted/70 uppercase tracking-wider">calculado</p>
                     </td>
                     <td className="px-4 py-3 text-right text-sm font-medium text-muted">
-                      {p.costo > 0 ? calcMargen(p.precio, p.costo) : <span className="text-surface-2">—</span>}
+                      {calcMargen(p.precio, p.costo)}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <button onClick={() => toggleDisponible(p)}>
-                        <Badge variant={p.disponible ? "success" : "default"}>
-                          {p.disponible ? "Disponible" : "Agotado"}
-                        </Badge>
+                        <Badge variant={ESTADO_CONFIG[p.estado].variant}>{ESTADO_CONFIG[p.estado].label}</Badge>
                       </button>
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -195,8 +303,8 @@ export default function AdminProductosPage() {
       </div>
 
       {/* Modal crear/editar */}
-      <Modal open={modalOpen} onClose={() => !saving && setModalOpen(false)} title={editando ? "Editar producto" : "Nuevo producto"}>
-        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+      <Modal open={modalOpen} onClose={() => !saving && setModalOpen(false)} title={editando ? "Editar producto" : "Nuevo producto"} maxWidth="lg">
+        <form onSubmit={handleSubmit} className="p-6 space-y-4 max-h-[80vh] overflow-y-auto">
           {error && <p className="text-sm text-error bg-error/10 rounded-lg px-4 py-2">{error}</p>}
 
           <Input
@@ -216,23 +324,6 @@ export default function AdminProductosPage() {
             required
             placeholder="Ej. 35.00"
           />
-
-          <Input
-            label="Costo del producto (pesos)"
-            type="number" step="0.01" min="0"
-            value={form.costo_pesos}
-            onChange={(e) => setForm({ ...form, costo_pesos: e.target.value })}
-            placeholder="Ej. 15.00"
-          />
-
-          {parseFloat(form.precio_pesos) > 0 && (
-            <p className="text-sm text-muted -mt-2">
-              Margen estimado:{" "}
-              <span className="font-semibold text-accent">
-                {((parseFloat(form.precio_pesos) - (parseFloat(form.costo_pesos) || 0)) / parseFloat(form.precio_pesos) * 100).toFixed(1)}%
-              </span>
-            </p>
-          )}
 
           <Select
             label="Categoría"
@@ -255,6 +346,87 @@ export default function AdminProductosPage() {
               required autoFocus
               placeholder="Ej. Bebidas calientes"
             />
+          )}
+
+          {/* Receta de insumos */}
+          <div className="space-y-2 pt-2 border-t border-border">
+            <p className="text-sm font-medium text-muted pt-2">Receta de insumos *</p>
+
+            {insumosDisponibles.length === 0 ? (
+              <p className="text-sm text-muted bg-surface-2 rounded-lg px-4 py-3">
+                Aún no tienes insumos registrados.{" "}
+                <Link href="/inventario" className="text-accent hover:underline">Crea uno en Inventario →</Link>
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {form.receta.map((fila, i) => {
+                  const insumoSeleccionado = insumosDisponibles.find((ins) => ins.id === fila.insumo_id);
+                  return (
+                    <div key={i} className="flex items-start gap-2">
+                      <div className="flex-1 min-w-0">
+                        <Select
+                          value={fila.insumo_id}
+                          onChange={(e) => actualizarFilaReceta(i, { insumo_id: e.target.value })}
+                        >
+                          <option value="">Selecciona un insumo…</option>
+                          {insumosDisponibles.map((ins) => (
+                            <option key={ins.id} value={ins.id}>
+                              {ins.nombre} {ins.proveedor_principal
+                                ? `— ${formatMXN(ins.proveedor_principal.precio_actual_centavos)}`
+                                : "(sin proveedor)"}
+                            </option>
+                          ))}
+                        </Select>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0 w-32">
+                        <Input
+                          type="number" step="any" min="0"
+                          value={fila.cantidad_requerida}
+                          onChange={(e) => actualizarFilaReceta(i, { cantidad_requerida: e.target.value })}
+                          placeholder="Cant."
+                        />
+                        {insumoSeleccionado && (
+                          <span className="text-xs text-muted shrink-0">{insumoSeleccionado.unidad_medida}</span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => quitarFilaReceta(i)}
+                        className="text-muted hover:text-error transition-colors p-2 shrink-0"
+                        title="Quitar insumo"
+                      >
+                        <X size={16} />
+                      </button>
+                    </div>
+                  );
+                })}
+
+                <Button type="button" variant="secondary" size="sm" onClick={agregarFilaReceta}>
+                  <Plus size={14} /> Agregar insumo
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {/* Costo calculado */}
+          <div className="bg-surface-2 rounded-lg p-4 space-y-1">
+            <p className="text-xs text-muted uppercase tracking-wider">Costo calculado</p>
+            <p className="text-3xl font-semibold text-text-strong">{formatMXN(costoCentavos)}</p>
+            {insumosSinPrecio.length > 0 && (
+              <p className="flex items-start gap-1.5 text-xs text-orange-400 pt-1">
+                <AlertTriangle size={12} className="shrink-0 mt-0.5" />
+                Sin proveedor principal: {insumosSinPrecio.join(", ")} — no se suma al costo
+              </p>
+            )}
+          </div>
+
+          {precioPreviewCentavos > 0 && (
+            <p className="text-sm text-muted -mt-2">
+              Margen estimado:{" "}
+              <span className="font-semibold text-accent">
+                {(((precioPreviewCentavos - costoCentavos) / precioPreviewCentavos) * 100).toFixed(1)}%
+              </span>
+            </p>
           )}
 
           <label className="flex items-center gap-3 cursor-pointer">

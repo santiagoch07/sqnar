@@ -118,3 +118,77 @@ export type Gasto = {
   updated_at: string;
   tipo?: TipoGasto;                 // embed opcional via .select('*, tipo:tipos_gasto(...)')
 };
+
+// ── Inventario ───────────────────────────────────────────────
+// empresa_id directo en Insumo y Proveedor. Las tablas hijas
+// (empaques, insumo_proveedores, historial_precios, producto_insumos,
+// movimientos_inventario) heredan el aislamiento vía join a
+// insumos/productos — siempre filtrar por empresa desde el backend.
+
+export type Insumo = {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+  unidad_medida: string;
+  cantidad_actual: number;          // puede ser negativa (modelo de estimado)
+  punto_reorden: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type EmpaqueInsumo = {
+  id: string;
+  insumo_id: string;
+  nombre: string;                   // ej. "Bolsa 900g"
+  factor_conversion: number;        // a la unidad base del insumo
+  created_at: string;
+};
+
+export type Proveedor = {
+  id: string;
+  empresa_id: string;
+  nombre: string;
+  contacto: string | null;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type InsumoProveedor = {
+  id: string;
+  insumo_id: string;
+  proveedor_id: string;
+  es_principal: boolean;            // solo uno true por insumo_id
+  precio_actual_centavos: number;   // precio vigente cotizado por este proveedor
+  created_at: string;
+};
+
+export type HistorialPrecio = {
+  id: string;
+  insumo_id: string;
+  proveedor_id: string;
+  precio: number;                   // centavos MXN
+  fecha: string;
+  created_at: string;
+};
+
+export type ProductoInsumo = {
+  id: string;
+  producto_id: string;
+  insumo_id: string;
+  cantidad_requerida: number;       // receta / BOM
+  created_at: string;
+};
+
+export type TipoMovimientoInventario = "venta" | "compra" | "ajuste_manual" | "merma";
+
+export type MovimientoInventario = {
+  id: string;
+  insumo_id: string;
+  tipo: TipoMovimientoInventario;
+  cantidad: number;                 // signo depende del tipo
+  fecha: string;
+  referencia: string | null;        // ej. orden_id como texto si tipo = "venta"
+  usuario_id: string | null;
+  created_at: string;
+};

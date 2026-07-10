@@ -114,5 +114,21 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: itemsError.message }, { status: 500 });
   }
 
+  // La venta ya está guardada (orden + items) — es lo prioritario y nunca
+  // se pierde. El auto-descuento de inventario es una consecuencia de la
+  // venta, no una condición para que exista: si falla, se loggea y la
+  // venta se retorna igual, sin rollback.
+  const { error: rpcError } = await supabase.rpc("descontar_insumos_por_venta", {
+    p_orden_id: orden.id,
+    p_empresa_id: empresaId,
+  });
+
+  if (rpcError) {
+    console.error(
+      `[inventario] Falló el auto-descuento de insumos para la orden ${orden.id}:`,
+      rpcError.message
+    );
+  }
+
   return NextResponse.json({ ...orden, items: itemsInserted }, { status: 201 });
 }
