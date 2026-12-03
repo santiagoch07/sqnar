@@ -44,6 +44,9 @@ export async function POST(request: Request) {
       empresa_id: empresa.id,
       email,
       nombre: nombre_dueno ?? null,
+      // Quien registra el negocio es el dueño. Sin esto la fila tomaba el
+      // valor por defecto de la columna y la cuenta quedaba como cajero.
+      rol: "dueno",
     });
 
   if (usuarioError) {

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { getEmpresaIdFromSession } from "@/lib/auth-server";
+import { calcularCVUBatch, getCostoEfectivo } from "@/lib/cvu";
 import type { ProductoRanking } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -38,6 +39,8 @@ type ProductAccum = {
   costo: number;
   unidades: number;
   costo_no_capturado: boolean;
+  tiene_receta: boolean;
+  cvu_completo: boolean;
 };
 
 export async function GET(request: Request) {
@@ -70,9 +73,26 @@ export async function GET(request: Request) {
 
   if (e1) return NextResponse.json({ error: e1.message }, { status: 500 });
 
+  // Collect unique product IDs first pass
+  const rawOrdenes = (ordenes ?? []) as unknown as RawOrden[];
+  const productoIdsSet = new Set<string>();
+  for (const orden of rawOrdenes) {
+    for (const item of orden.items ?? []) {
+      if (item.producto?.id) productoIdsSet.add(item.producto.id);
+    }
+  }
+
+  const productoIds = Array.from(productoIdsSet);
+
+  // Fetch CVU batch for all products in a single call
+  const cvuMap = productoIds.length > 0
+    ? await calcularCVUBatch(productoIds, empresaId)
+    : new Map();
+
+  // Build product accumulator using effective cost
   const productoMap = new Map<string, ProductAccum>();
 
-  for (const orden of (ordenes ?? []) as unknown as RawOrden[]) {
+  for (const orden of rawOrdenes) {
     for (const item of orden.items ?? []) {
       const prod = item.producto;
       if (!prod) continue;
@@ -81,15 +101,20 @@ export async function GET(request: Request) {
       if (existing) {
         existing.unidades += item.cantidad;
       } else {
-        const costoCapturado = prod.costo !== null && prod.costo > 0;
+        const costoManual = prod.costo !== null && prod.costo > 0 ? prod.costo : 0;
+        const { costo, tiene_receta, cvu_completo } = getCostoEfectivo(prod.id, costoManual, cvuMap);
+        const costo_no_capturado = !tiene_receta && (prod.costo === null || prod.costo === 0);
+
         productoMap.set(prod.id, {
           producto_id: prod.id,
           nombre: prod.nombre,
           categoria_nombre: prod.categoria?.nombre ?? null,
           precio: prod.precio,
-          costo: costoCapturado ? prod.costo! : 0,
+          costo,
           unidades: item.cantidad,
-          costo_no_capturado: !costoCapturado,
+          costo_no_capturado,
+          tiene_receta,
+          cvu_completo,
         });
       }
     }
@@ -130,6 +155,8 @@ export async function GET(request: Request) {
         total_ganancia > 0
           ? Math.round((p.ganancia_total / total_ganancia) * 1000) / 10
           : 0,
+      tiene_receta: p.tiene_receta,
+      cvu_completo: p.cvu_completo,
       ...(p.costo_no_capturado ? { costo_no_capturado: true as const } : {}),
     }));
 

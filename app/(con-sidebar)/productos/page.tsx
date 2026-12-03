@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { Pencil, Trash2, PackageX, Plus, X, AlertTriangle } from "lucide-react";
-import { formatMXN } from "@/lib/format";
+import { formatMXN, formatPrecioInsumo } from "@/lib/format";
 import { calcularCostoReceta } from "@/lib/inventario";
 import Button from "@/components/ui/Button";
 import Badge from "@/components/ui/Badge";
@@ -372,7 +372,7 @@ export default function AdminProductosPage() {
                           {insumosDisponibles.map((ins) => (
                             <option key={ins.id} value={ins.id}>
                               {ins.nombre} {ins.proveedor_principal
-                                ? `— ${formatMXN(ins.proveedor_principal.precio_actual_centavos)}`
+                                ? `— ${formatPrecioInsumo(ins.proveedor_principal.precio_actual_centavos, ins.unidad_medida)}`
                                 : "(sin proveedor)"}
                             </option>
                           ))}

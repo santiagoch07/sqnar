@@ -104,6 +104,8 @@ export type ProductoRanking = {
   ganancia_total: number;            // unidades * margen_unitario, centavos
   participacion_ganancia: number;    // % sobre total_ganancia de todos los productos
   costo_no_capturado?: boolean;      // true si costo era null o 0
+  tiene_receta?: boolean;
+  cvu_completo?: boolean;
 };
 
 export type Gasto = {
@@ -159,7 +161,7 @@ export type InsumoProveedor = {
   insumo_id: string;
   proveedor_id: string;
   es_principal: boolean;            // solo uno true por insumo_id
-  precio_actual_centavos: number;   // precio vigente cotizado por este proveedor
+  precio_actual_centavos: number;   // centavos por unidad base, con hasta 6 decimales
   created_at: string;
 };
 
@@ -167,7 +169,7 @@ export type HistorialPrecio = {
   id: string;
   insumo_id: string;
   proveedor_id: string;
-  precio: number;                   // centavos MXN
+  precio: number;                   // centavos por unidad base, con hasta 6 decimales
   fecha: string;
   created_at: string;
 };
@@ -189,6 +191,23 @@ export type MovimientoInventario = {
   cantidad: number;                 // signo depende del tipo
   fecha: string;
   referencia: string | null;        // ej. orden_id como texto si tipo = "venta"
+  usuario_id: string | null;
+  created_at: string;
+};
+
+export type CompraInsumo = {
+  id: string;
+  empresa_id: string;
+  insumo_id: string;
+  proveedor_id: string;
+  empaque_nombre: string | null;    // null = capturada directo en unidad base
+  cantidad_empaques: number;
+  factor_conversion: number;
+  cantidad_base: number;            // lo que entró al inventario
+  costo_total_centavos: number;
+  precio_unitario_centavos: number; // centavos por unidad base, 6 decimales
+  fecha: string;                    // YYYY-MM-DD
+  notas: string | null;
   usuario_id: string | null;
   created_at: string;
 };
