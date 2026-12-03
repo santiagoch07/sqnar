@@ -292,6 +292,13 @@ create table if not exists compras_insumos (
   created_at timestamptz not null default now()
 );
 
+-- Supabase activa RLS por defecto en las tablas nuevas. El resto del
+-- proyecto corre sin RLS (el aislamiento por empresa vive en la app vía
+-- getEmpresaIdFromSession), así que sin esta línea todo insert falla con
+-- "new row violates row-level security policy". Se quita junto con las
+-- demás tablas cuando llegue la fase de RLS con policies por empresa_id.
+alter table compras_insumos disable row level security;
+
 create index if not exists compras_insumos_empresa_fecha_idx
   on compras_insumos (empresa_id, fecha desc, created_at desc);
 create index if not exists compras_insumos_insumo_id_idx on compras_insumos (insumo_id);
