@@ -3,6 +3,7 @@ import {
   calcularCostoReceta,
   calcularEstadoProducto,
   convertirCompraAUnidadBase,
+  precioEnUnidadComercial,
 } from "@/lib/inventario";
 import type { Producto, ProductoInsumo, Insumo, InsumoProveedor } from "@/lib/types";
 
@@ -173,10 +174,48 @@ describe("convertirCompraAUnidadBase", () => {
     expect(resultado.precioUnitarioCentavos).toBe(10);
   });
 
-  it("redondea el precio unitario cuando la división no es exacta", () => {
+  it("conserva fracciones de centavo: leche a $25 el litro son 2.5 centavos/ml, no 3", () => {
+    const resultado = convertirCompraAUnidadBase(1, 1000, 2500);
+
+    expect(resultado.cantidadEnUnidadBase).toBe(1000);
+    expect(resultado.precioUnitarioCentavos).toBe(2.5);
+  });
+
+  it("guarda 6 decimales cuando la división no es exacta", () => {
     const resultado = convertirCompraAUnidadBase(1, 3, 100);
 
     expect(resultado.cantidadEnUnidadBase).toBe(3);
-    expect(resultado.precioUnitarioCentavos).toBe(33); // 100/3 = 33.33 -> 33
+    expect(resultado.precioUnitarioCentavos).toBe(33.333333);
+  });
+});
+
+describe("calcularCostoReceta con precios fraccionarios", () => {
+  it("suma con precisión y redondea a centavos enteros solo al final", () => {
+    // 250 ml de leche a 2.5 c/ml = 625; 18 g de café a 33.333333 c/g = 600
+    const receta = [
+      lineaReceta({ insumo_id: "leche", cantidad_requerida: 250 }),
+      lineaReceta({ id: "receta-2", insumo_id: "cafe", cantidad_requerida: 18 }),
+    ];
+    const insumos = [insumo({ id: "leche" }), insumo({ id: "cafe" })];
+    const insumoProveedores = [
+      insumoProveedor({ insumo_id: "leche", precio_actual_centavos: 2.5 }),
+      insumoProveedor({ id: "ip-2", insumo_id: "cafe", precio_actual_centavos: 33.333333 }),
+    ];
+
+    expect(calcularCostoReceta(receta, insumos, insumoProveedores)).toEqual({
+      costoCentavos: 1225,
+      insumosSinPrecio: [],
+    });
+  });
+});
+
+describe("precioEnUnidadComercial", () => {
+  it("lleva gramos a kilo y mililitros a litro", () => {
+    expect(precioEnUnidadComercial(30, "g")).toEqual({ precioCentavos: 30000, unidad: "kg" });
+    expect(precioEnUnidadComercial(2.5, "ml")).toEqual({ precioCentavos: 2500, unidad: "L" });
+  });
+
+  it("deja las piezas igual", () => {
+    expect(precioEnUnidadComercial(350, "pza")).toEqual({ precioCentavos: 350, unidad: "pza" });
   });
 });

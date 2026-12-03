@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { getEmpresaIdFromSession } from "@/lib/auth-server";
-import { convertirCompraAUnidadBase } from "@/lib/inventario";
+import { convertirCompraAUnidadBase, esUnidadBase, UNIDADES_BASE } from "@/lib/inventario";
 import type { Insumo } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
@@ -14,7 +14,11 @@ type InsumoProveedorEmbed = {
   precio_actual_centavos: number;
   proveedor: ProveedorEmbed;
 };
-type InsumoRow = Insumo & { insumo_proveedores: InsumoProveedorEmbed[] };
+type EmpaqueEmbed = { id: string; nombre: string; factor_conversion: number };
+type InsumoRow = Insumo & {
+  insumo_proveedores: InsumoProveedorEmbed[];
+  empaques_insumo: EmpaqueEmbed[];
+};
 
 export async function GET() {
   const { empresaId, error } = await getEmpresaIdFromSession();
@@ -24,7 +28,7 @@ export async function GET() {
   const { data, error: dbError } = await supabase
     .from("insumos")
     .select(
-      "*, insumo_proveedores(id, es_principal, precio_actual_centavos, proveedor:proveedores(id, nombre))"
+      "*, insumo_proveedores(id, es_principal, precio_actual_centavos, proveedor:proveedores(id, nombre)), empaques_insumo(id, nombre, factor_conversion)"
     )
     .eq("empresa_id", empresaId)
     .order("nombre", { ascending: true });
@@ -32,7 +36,7 @@ export async function GET() {
   if (dbError) return NextResponse.json({ error: dbError.message }, { status: 500 });
 
   const insumos = (data ?? []).map((row) => {
-    const { insumo_proveedores, ...insumo } = row as unknown as InsumoRow;
+    const { insumo_proveedores, empaques_insumo, ...insumo } = row as unknown as InsumoRow;
     const proveedores = insumo_proveedores ?? [];
     const principal = proveedores.find((ip) => ip.es_principal) ?? null;
 
@@ -46,6 +50,7 @@ export async function GET() {
           }
         : null,
       total_proveedores: proveedores.length,
+      empaques: empaques_insumo ?? [],
     };
   });
 
@@ -99,8 +104,14 @@ export async function POST(request: Request) {
   if (!nombre?.trim()) {
     return NextResponse.json({ error: "El nombre es requerido" }, { status: 400 });
   }
-  if (!unidad_medida?.trim()) {
-    return NextResponse.json({ error: "La unidad de medida es requerida" }, { status: 400 });
+  if (!esUnidadBase(unidad_medida)) {
+    return NextResponse.json(
+      { error: `La unidad de medida debe ser una de: ${UNIDADES_BASE.join(", ")}` },
+      { status: 400 }
+    );
+  }
+  if (typeof punto_reorden !== "number" || Number.isNaN(punto_reorden) || punto_reorden < 0) {
+    return NextResponse.json({ error: "El punto de reorden no puede ser negativo" }, { status: 400 });
   }
 
   for (const emp of empaques) {
@@ -162,8 +173,8 @@ export async function POST(request: Request) {
   const { data, error: rpcError } = await supabase.rpc("crear_insumo_completo", {
     p_empresa_id: empresaId,
     p_nombre: nombre.trim(),
-    p_unidad_medida: unidad_medida.trim(),
-    p_punto_reorden: Number(punto_reorden) || 0,
+    p_unidad_medida: unidad_medida,
+    p_punto_reorden: punto_reorden,
     p_empaques: empaques,
     p_proveedor_entradas: rpcEntradas,
   });

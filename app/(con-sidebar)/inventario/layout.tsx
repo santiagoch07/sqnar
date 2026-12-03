@@ -10,10 +10,11 @@ export default async function InventarioLayout({ children }: { children: React.R
     <>
       <AppHeader
         title="Inventario"
-        subtitle="Insumos y recetas"
+        subtitle="Insumos, recetas y compras"
         tabs={[
           { label: "Insumos", href: "/inventario" },
           { label: "Recetas", href: "/inventario/recetas" },
+          { label: "Compras", href: "/inventario/compras" },
         ]}
       />
       <div className="px-8 py-6">{children}</div>
