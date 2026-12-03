@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { getSupabase } from "@/lib/supabase";
 import { getEmpresaIdFromSession } from "@/lib/auth-server";
 import { getTiposGastoVisibles } from "@/lib/tipos-gasto";
+import { calcularCVUBatch, getCostoEfectivo } from "@/lib/cvu";
+import type { CVUResult } from "@/lib/cvu";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -28,16 +30,20 @@ function mesPrevio(mes: number, anio: number) {
   return mes === 1 ? { mes: 12, anio: anio - 1 } : { mes: mes - 1, anio };
 }
 
-type ItemRow     = { cantidad: number; producto: { costo: number } | null };
+type ItemRow     = { cantidad: number; producto: { id: string; costo: number } | null };
 type OrdenRow    = { total: number; fecha: string; items: ItemRow[] };
 type OrdenPrevRow = { total: number; items: ItemRow[] };
 type GastoRow    = { monto: number; tipo_gasto_id: string | null; tipo_gasto_empresa_id: string | null };
 
-function sumarOrden(ordenes: OrdenRow[] | OrdenPrevRow[]) {
+function sumarOrden(ordenes: OrdenRow[] | OrdenPrevRow[], cvuMap: Map<string, CVUResult>) {
   let ventas = 0, costo = 0;
   for (const o of ordenes) {
     ventas += o.total;
-    for (const item of o.items ?? []) costo += item.cantidad * (item.producto?.costo ?? 0);
+    for (const item of o.items ?? []) {
+      if (!item.producto) continue;
+      const { costo: ce } = getCostoEfectivo(item.producto.id, item.producto.costo, cvuMap);
+      costo += item.cantidad * ce;
+    }
   }
   return { ventas, costo };
 }
@@ -67,7 +73,7 @@ export async function GET(request: Request) {
   const prev      = mesPrevio(mes, anio);
   const rangoPrev = rangoMes(prev.mes, prev.anio);
 
-  // Tipos de gasto visibles — resuelve nombres base + overrides + custom en paralelo con las queries
+  // Step 1: fetch todos los datos en paralelo (incluye id del producto para CVU)
   const [
     tipos,
     [{ data: ordenes, error: e1 }, { data: gastos, error: e2 }, { data: ordenesPrev, error: e3 }, { data: gastosPrev, error: e4 }],
@@ -75,7 +81,7 @@ export async function GET(request: Request) {
     getTiposGastoVisibles(empresaId),
     Promise.all([
       supabase.from("ordenes")
-        .select("total, fecha, items:orden_items(cantidad, producto:productos(costo))")
+        .select("total, fecha, items:orden_items(cantidad, producto:productos(id, costo))")
         .eq("empresa_id", empresaId)
         .gte("fecha", rango.inicio).lt("fecha", rango.fin),
       supabase.from("gastos_mensuales")
@@ -83,7 +89,7 @@ export async function GET(request: Request) {
         .eq("empresa_id", empresaId)
         .eq("mes", mes).eq("año", anio),
       supabase.from("ordenes")
-        .select("total, items:orden_items(cantidad, producto:productos(costo))")
+        .select("total, items:orden_items(cantidad, producto:productos(id, costo))")
         .eq("empresa_id", empresaId)
         .gte("fecha", rangoPrev.inicio).lt("fecha", rangoPrev.fin),
       supabase.from("gastos_mensuales")
@@ -93,8 +99,28 @@ export async function GET(request: Request) {
     ]),
   ]);
 
-  // Mapas: base_tipo_id → nombre, empresa_tipo_id → nombre
-  // tipo_base_id cubre la clave que usa un gasto con tipo_gasto_id cuando ese tipo fue renombrado
+  if (e1) return NextResponse.json({ error: e1.message }, { status: 500 });
+  if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
+  if (e3) return NextResponse.json({ error: e3.message }, { status: 500 });
+  if (e4) return NextResponse.json({ error: e4.message }, { status: 500 });
+
+  // Step 2: colectar IDs únicos de todos los productos en ambos períodos
+  const allOrdenRows = [
+    ...((ordenes ?? []) as unknown as OrdenRow[]),
+    ...((ordenesPrev ?? []) as unknown as OrdenPrevRow[]),
+  ];
+  const productoIdsSet = new Set<string>();
+  for (const o of allOrdenRows) {
+    for (const item of o.items ?? []) {
+      if (item.producto?.id) productoIdsSet.add(item.producto.id);
+    }
+  }
+  const productoIds = Array.from(productoIdsSet);
+
+  // Step 3: calcular CVU en batch (una sola llamada)
+  const cvuMap = await calcularCVUBatch(productoIds, empresaId);
+
+  // Mapas de tipos de gasto
   const baseNombreMap = new Map<string, string>();
   const customNombreMap = new Map<string, string>();
   for (const t of tipos) {
@@ -109,13 +135,8 @@ export async function GET(request: Request) {
     return "Sin categoría";
   }
 
-  if (e1) return NextResponse.json({ error: e1.message }, { status: 500 });
-  if (e2) return NextResponse.json({ error: e2.message }, { status: 500 });
-  if (e3) return NextResponse.json({ error: e3.message }, { status: 500 });
-  if (e4) return NextResponse.json({ error: e4.message }, { status: 500 });
-
   // ── Métricas del mes actual ─────────────────────────────
-  const { ventas: ventas_totales, costo: costo_variable } = sumarOrden((ordenes ?? []) as unknown as OrdenRow[]);
+  const { ventas: ventas_totales, costo: costo_variable } = sumarOrden((ordenes ?? []) as unknown as OrdenRow[], cvuMap);
   const ventasPorDia = new Map<number, number>();
   for (const o of (ordenes ?? []) as unknown as OrdenRow[]) {
     const fechaLocal = new Date(new Date(o.fecha).getTime() - 6 * 3600000);
@@ -148,7 +169,7 @@ export async function GET(request: Request) {
   }
 
   // ── Comparativo mes anterior ────────────────────────────
-  const { ventas: ventas_prev, costo: costo_prev } = sumarOrden((ordenesPrev ?? []) as unknown as OrdenPrevRow[]);
+  const { ventas: ventas_prev, costo: costo_prev } = sumarOrden((ordenesPrev ?? []) as unknown as OrdenPrevRow[], cvuMap);
   const gastos_prev = ((gastosPrev ?? []) as unknown as { monto: number }[]).reduce((s, g) => s + g.monto, 0);
   const hayDatosPrev = ventas_prev > 0 || gastos_prev > 0;
   const utilidad_prev = (ventas_prev - costo_prev) - gastos_prev;
